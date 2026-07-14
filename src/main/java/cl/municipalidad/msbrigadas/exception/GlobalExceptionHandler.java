@@ -1,10 +1,15 @@
 package cl.municipalidad.msbrigadas.exception;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import cl.municipalidad.msbrigadas.glitchtip.GlitchTipErrorReporter;
+import cl.municipalidad.msbrigadas.glitchtip.GlitchTipLogger;
 
 import java.time.LocalDateTime;
 import java.util.Map;
@@ -26,6 +31,16 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private static final Logger logger = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    private final GlitchTipErrorReporter errorReporter;
+    private final GlitchTipLogger glitchTipLogger;
+
+    public GlobalExceptionHandler(GlitchTipErrorReporter errorReporter, GlitchTipLogger glitchTipLogger) {
+        this.errorReporter = errorReporter;
+        this.glitchTipLogger = glitchTipLogger;
+    }
+
     /**
      * Maneja errores de validación de campos ({@code @Valid}).
      *
@@ -43,6 +58,7 @@ public class GlobalExceptionHandler {
                 .map(e -> e.getField() + ": " + e.getDefaultMessage())
                 .collect(Collectors.joining(", "));
 
+        glitchTipLogger.warn(logger, "Validacion fallida en ms-brigadas: {}", mensaje);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
             "error", mensaje,
             "timestamp", LocalDateTime.now().toString()
@@ -60,6 +76,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, Object>> handleIllegalArgument(IllegalArgumentException ex) {
+        glitchTipLogger.warn(logger, "Tipo de brigada invalido en ms-brigadas: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
             "error", ex.getMessage(),
             "timestamp", LocalDateTime.now().toString()
@@ -77,6 +94,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<Map<String, Object>> handleRuntime(RuntimeException ex) {
+        glitchTipLogger.warn(logger, "Recurso no encontrado en ms-brigadas: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
             "error", ex.getMessage(),
             "timestamp", LocalDateTime.now().toString()
@@ -94,6 +112,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneral(Exception ex) {
+        errorReporter.captureException(ex, "Excepcion no controlada en ms-brigadas");
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
             "error", "Error interno del servidor. Intente más tarde.",
             "timestamp", LocalDateTime.now().toString()
